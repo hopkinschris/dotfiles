@@ -5,6 +5,9 @@ set -u
 repo_root=${0:A:h:h}
 source "$repo_root/script/lib/links.zsh" || exit 1
 
+# Keep testing nested link destinations even when none are managed on the Mac.
+managed_links+=(.config/fixture.conf .config/fixture.conf)
+
 test_root=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-setup-test.XXXXXX") || exit 1
 test_root=${test_root:A}
 test_status=0
@@ -48,7 +51,7 @@ make_stub() {
 
 make_case() {
   local name=$1
-  local source_relative source index
+  local source index
 
   case_root="$test_root/$name"
   case_repo="$case_root/fixture repo"
@@ -63,20 +66,13 @@ make_case() {
     "$case_state" || return 1
 
   cp "$repo_root/script/setup" "$case_repo/script/setup" || return 1
-  cp "$repo_root/script/lib/links.zsh" \
-    "$case_repo/script/lib/links.zsh" || return 1
+  typeset -p managed_links > "$case_repo/script/lib/links.zsh" || return 1
   chmod +x "$case_repo/script/setup" || return 1
 
   for (( index = 1; index <= ${#managed_links}; index += 2 )); do
-    source_relative=${managed_links[index]}
-    source="$case_repo/$source_relative"
-
-    if [[ "$source_relative" == .config/textmate/Dotfiles.tmbundle ]]; then
-      mkdir -p "$source" || return 1
-    else
-      mkdir -p "${source:h}" || return 1
-      printf 'fixture\n' > "$source" || return 1
-    fi
+    source="$case_repo/${managed_links[index]}"
+    mkdir -p "${source:h}" || return 1
+    printf 'fixture\n' > "$source" || return 1
   done
 
   make_stub "$case_bin/brew" \
@@ -93,31 +89,10 @@ make_case() {
     'fi' \
     'exit 1' || return 1
 
-  make_stub "$case_bin/defaults" \
-    '#!/bin/sh' \
-    'state=${DOTFILES_TEST_STATE:?}' \
-    'case "$*" in' \
-    '  "read com.macromates.TextMate foldersOnTop")' \
-    '    [ -f "$state/preference" ] || exit 1' \
-    '    /bin/cat "$state/preference"' \
-    '    ;;' \
-    '  "write com.macromates.TextMate foldersOnTop -bool true")' \
-    '    printf "%s\n" "$*" >> "$state/defaults-calls"' \
-    '    [ ! -e "$state/fail-defaults-write" ] || exit 1' \
-    '    printf "%s\n" 1 > "$state/preference"' \
-    '    ;;' \
-    '  *) exit 1 ;;' \
-    'esac' || return 1
-
-  make_stub "$case_bin/pgrep" \
-    '#!/bin/sh' \
-    '[ -e "${DOTFILES_TEST_STATE:?}/textmate-running" ]' || return 1
-
   make_stub "$case_bin/uname" \
     '#!/bin/sh' \
     '[ "${1-}" = -s ] && { printf "%s\n" Darwin; exit 0; }' \
-    'exec /usr/bin/uname "$@"' || return 1
-
+    'exec /usr/bin/uname "$@"'
 }
 
 run_setup() {
@@ -154,7 +129,7 @@ check_absolute_links() {
 }
 
 test_fresh_and_repeated_setup() {
-  local output command_status writes_before writes_after
+  local output command_status
 
   make_case 'fresh setup' || {
     fail 'unable to create fresh setup fixture'
@@ -176,23 +151,18 @@ test_fresh_and_repeated_setup() {
   check_links
   check_absolute_links
 
-  [[ -f "$case_state/preference" ]] || \
-    fail 'fresh setup did not write the preference'
   assert_contains "$(<"$case_state/brew-calls")" \
     "1|bundle --no-upgrade --file=$case_repo/.Brewfile" \
     'Homebrew bundle invocation'
 
-  writes_before=$(wc -l < "$case_state/defaults-calls" | tr -d '[:space:]')
   rm "$case_home/.Brewfile"
   ln -s '../fixture repo/.Brewfile' "$case_home/.Brewfile"
-  : > "$case_state/textmate-running"
   output=$(run_setup 2>&1)
   command_status=$?
   assert_status 0 "$command_status" 'repeated setup'
   check_links
-  writes_after=$(wc -l < "$case_state/defaults-calls" | tr -d '[:space:]')
-  [[ "$writes_after" == "$writes_before" ]] || \
-    fail 'repeated setup rewrote an enabled preference'
+  [[ "$(readlink "$case_home/.Brewfile")" == '../fixture repo/.Brewfile' ]] || \
+    fail 'repeated setup replaced a valid relative symlink'
 }
 
 test_conflicts_do_not_mutate() {
@@ -230,26 +200,6 @@ test_conflicts_do_not_mutate() {
     fail 'conflict preflight created a managed link'
   [[ ! -e "$case_state/brew-calls" ]] || \
     fail 'conflict preflight invoked Homebrew'
-  [[ ! -e "$case_state/defaults-calls" ]] || \
-    fail 'conflict preflight wrote the TextMate preference'
-}
-
-test_textmate_states() {
-  local output command_status
-
-  make_case 'TextMate blocked' || {
-    fail 'unable to create blocked TextMate fixture'
-    return
-  }
-  : > "$case_state/textmate-running"
-
-  output=$(run_setup 2>&1)
-  command_status=$?
-  assert_status 1 "$command_status" 'running TextMate with preference change needed'
-  [[ ! -e "$case_home/.Brewfile" ]] || \
-    fail 'TextMate preflight failure created a managed link'
-  [[ ! -e "$case_state/brew-calls" ]] || \
-    fail 'TextMate preflight failure invoked Homebrew'
 }
 
 test_apply_failures() {
@@ -275,18 +225,7 @@ test_apply_failures() {
   output=$(run_setup 2>&1)
   command_status=$?
   assert_status 1 "$command_status" 'Homebrew bundle failure'
-  [[ ! -e "$case_state/defaults-calls" ]] || \
-    fail 'Homebrew failure did not stop preference changes'
   check_links
-
-  rm "$case_state/fail-brew"
-  : > "$case_state/fail-defaults-write"
-
-  output=$(run_setup 2>&1)
-  command_status=$?
-  assert_status 1 "$command_status" 'preference write failure'
-  [[ -e "$case_state/brew-calls" ]] || \
-    fail 'preference failure occurred before Homebrew'
 }
 
 test_arguments_and_working_directory() {
@@ -312,7 +251,6 @@ test_arguments_and_working_directory() {
 
 test_fresh_and_repeated_setup
 test_conflicts_do_not_mutate
-test_textmate_states
 test_apply_failures
 test_arguments_and_working_directory
 

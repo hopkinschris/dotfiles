@@ -1,8 +1,0 @@
-onboarding = false
-
-[theme]
-name = "terminal"
-
-[ui]
-agent_panel_sort = "spaces"
-copy_on_select = false

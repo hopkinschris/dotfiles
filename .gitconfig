@@ -2,7 +2,6 @@
   path = ~/.gitconfig.local
 
 [core]
-  editor = mate -w
   excludesfile = ~/.gitignore
 
 [init]

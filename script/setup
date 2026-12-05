@@ -22,7 +22,6 @@ fi
 
 preflight_status=0
 home_valid=1
-textmate_preference_enabled=0
 
 preflight_error() {
   printf '  [FAIL] %s\n' "$1" >&2
@@ -82,22 +81,11 @@ elif [[ "$brew_prefix" != /opt/homebrew ]]; then
   preflight_error "Expected Homebrew prefix /opt/homebrew; found $brew_prefix."
 fi
 
-command -v defaults >/dev/null 2>&1 || \
-  preflight_error 'The macOS defaults command is required.'
-command -v pgrep >/dev/null 2>&1 || \
-  preflight_error 'The macOS pgrep command is required.'
-
 for (( index = 1; index <= ${#managed_links}; index += 2 )); do
-  source_relative=${managed_links[index]}
-  source="$repo_root/$source_relative"
+  source="$repo_root/${managed_links[index]}"
 
-  if [[ "$source_relative" == .config/textmate/Dotfiles.tmbundle ]]; then
-    [[ -d "$source" && -r "$source" ]] || \
-      preflight_error "Expected readable source directory: $source"
-  else
-    [[ -f "$source" && -r "$source" ]] || \
-      preflight_error "Expected readable source file: $source"
-  fi
+  [[ -f "$source" && -r "$source" ]] || \
+    preflight_error "Expected readable source file: $source"
 
   (( home_valid )) || continue
 
@@ -114,17 +102,6 @@ for (( index = 1; index <= ${#managed_links}; index += 2 )); do
     preflight_error "Destination already exists and is not managed: $destination"
   fi
 done
-
-if command -v defaults >/dev/null 2>&1; then
-  preference=$(defaults read com.macromates.TextMate foldersOnTop 2>/dev/null) || \
-    preference=''
-  [[ "$preference" == 1 ]] && textmate_preference_enabled=1
-fi
-
-if (( ! textmate_preference_enabled )) && \
-  command -v pgrep >/dev/null 2>&1 && pgrep -x TextMate >/dev/null 2>&1; then
-  preflight_error 'Quit TextMate before changing its foldersOnTop preference.'
-fi
 
 if (( preflight_status != 0 )); then
   printf '\nSetup preflight failed; no changes were made.\n' >&2
@@ -164,29 +141,5 @@ if ! HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --no-upgrade \
 fi
 
 printf '  [OK]   Homebrew bundle\n'
-
-preference=$(defaults read com.macromates.TextMate foldersOnTop 2>/dev/null) || \
-  preference=''
-
-if [[ "$preference" != 1 ]]; then
-  if pgrep -x TextMate >/dev/null 2>&1; then
-    printf '  [FAIL] TextMate opened after preflight; quit it and rerun setup.\n' >&2
-    exit 1
-  fi
-
-  if ! defaults write com.macromates.TextMate foldersOnTop -bool true; then
-    printf '  [FAIL] Unable to set the TextMate foldersOnTop preference.\n' >&2
-    exit 1
-  fi
-
-  preference=$(defaults read com.macromates.TextMate foldersOnTop 2>/dev/null) || \
-    preference=''
-  if [[ "$preference" != 1 ]]; then
-    printf '  [FAIL] Unable to verify the TextMate foldersOnTop preference.\n' >&2
-    exit 1
-  fi
-fi
-
-printf '  [OK]   TextMate folders first\n'
 printf '\nLocal dotfiles setup complete.\n'
 printf 'Complete the manual steps in README.md, then run script/doctor.\n'

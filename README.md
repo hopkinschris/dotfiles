@@ -5,15 +5,8 @@ A set of hidden plain-text configuration files.
 ## Setup
 
 This setup targets Apple silicon macOS and expects
-[Homebrew](https://brew.sh/) at `/opt/homebrew`. After obtaining the checkout,
-tap Moshi's repository and explicitly trust only its required formula:
-
-```sh
-brew tap rjyo/moshi
-brew trust --formula rjyo/moshi/moshi-hook
-```
-
-Then run setup from the repository root:
+[Homebrew](https://brew.sh/) at `/opt/homebrew`. Run setup from the repository
+root:
 
 ```sh
 script/setup
@@ -21,12 +14,9 @@ script/setup
 
 Setup preflights every managed destination before making changes, accepts
 existing links that resolve to the intended sources, and never replaces a
-conflict. If preflight fails, it makes no changes. A later filesystem,
-Homebrew, or preference failure may leave safe partial progress; resolve the
-failure and rerun setup.
-
-TextMate may remain open when its folders-first preference is already enabled.
-If setup needs to change that preference, quit TextMate and rerun it.
+conflict. If preflight fails, it makes no changes. A later filesystem or
+Homebrew failure may leave safe partial progress; resolve the failure and
+rerun setup.
 
 Store the machine's Git author identity outside the repository:
 
@@ -44,13 +34,12 @@ Run this repository check before committing changes:
 script/check
 ```
 
-Checks setup behavior, repository whitespace, sensitive filenames, working
-files, staged content, and Git history with
-[Gitleaks](https://github.com/gitleaks/gitleaks), final newlines,
-[zsh](https://github.com/zsh-users/zsh) syntax and environment, Herdr and Moshi
-configuration, TextMate property lists, and macOS ignore patterns.
+Checks setup behavior, repository and staged whitespace, sensitive filenames,
+final newlines, [zsh](https://github.com/zsh-users/zsh) syntax and environment,
+and macOS ignore patterns. [Gitleaks](https://github.com/gitleaks/gitleaks)
+scans working files, staged content, and Git history for secrets.
 
-Audit the local machine against the documented setup with:
+After completing the manual setup below, audit the local machine with:
 
 ```sh
 script/doctor
@@ -70,8 +59,7 @@ The doctor is read-only. UI-only checks are reported and require separate verifi
 Setup installs missing formulae and casks using `brew bundle --no-upgrade`,
 skipping upgrades of already-installed Brewfile entries. Installing missing
 packages may still update required dependencies. See the
-[Homebrew Bundle documentation](https://docs.brew.sh/Brew-Bundle-and-Brewfile)
-and [tap trust documentation](https://docs.brew.sh/Tap-Trust).
+[Homebrew Bundle documentation](https://docs.brew.sh/Brew-Bundle-and-Brewfile).
 
 After completion:
 
@@ -80,9 +68,8 @@ After completion:
 approve the requested access. Manage the connection and website permissions
 under `Computer use`.
 - In Tailscale, add its command-line integration from Settings. This installs
-`/usr/local/bin/tailscale`; no shell configuration is required.
-- The `textmate` cask also links its `mate` command into
-[Homebrew](https://brew.sh/)'s binary directory.
+`/usr/local/bin/tailscale`; no shell configuration is required. Keep Tailscale
+SSH disabled.
 - Before signing in to Codex, add `cli_auth_credentials_store = "keyring"` at
 the top level of `~/.codex/config.toml`. This keeps credentials in Keychain and
 `~/.codex/auth.json` absent.
@@ -114,8 +101,7 @@ For GitHub SSH access, follow
   register it with GitHub as an authentication key whose title is the output
   of `scutil --get ComputerName`.
 - Download its public key to `~/.ssh/op_authentication.pub` and enable the
-  1Password SSH Agent. Display key names in authorization prompts and open SSH
-  URLs with Ghostty.
+  1Password SSH Agent. Display key names in authorization prompts.
 - Decline 1Password's automatic SSH configuration edit, which targets
   `Host *`, and configure only GitHub to use the agent:
 
@@ -146,69 +132,59 @@ ssh -T git@github.com
 git ls-remote origin HEAD
 ```
 
-On first use, authorize Herdr with Touch ID and leave approval for all
-applications disabled.
+When prompted, authorize the requesting app with Touch ID and leave approval
+for all applications disabled. If you use 1Password's SSH bookmarks, select
+Terminal under `Settings > Developer > Advanced > Open SSH URLs with`.
 
 After removing obsolete local private keys, enable
 `Settings > Developer > Watchtower > SSH keys`.
 
-## [Herdr](https://herdr.dev/)
+## [Rex](https://www.superlogical.com/rex)
 
-Use one workspace per active repository and keep its persistent tabs minimal:
+`script/setup` installs Rex on the Mac through the
+[`rex-app` Homebrew cask](https://formulae.brew.sh/cask/rex-app).
 
-- `agent` — primary development session.
-- `shell` — Git operations and commands run manually.
+### SSH
 
-Prefer native
-[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) via
-`agents` for routine delegated work.
+Rex [recommends SSH](https://www.superlogical.com/rex/docs/linux/remote-access#ssh)
+as the starting point for remote access. Use the Mac's existing Tailscale
+hostname and macOS Remote Login, not Tailscale SSH. This does not require
+Rex's built-in Tailscale serving or HTTPS certificates. In
+`System Settings > General > Sharing > Remote Login`, set `Allow access for`
+to `Only these users` and list only your Mac account. Connecting over
+Tailscale does not restrict Remote Login to the tailnet; use firewall rules
+if inbound SSH must be tailnet-only.
 
-## [Moshi](https://getmoshi.app/)
-
-When working in this repository, use an optional `moshi` tab to run
-[Moshi Desktop](https://getmoshi.app/desktop) without opening its local web
-client at `http://127.0.0.1:24544` in a browser:
-
-```sh
-moshi --no-open
-```
-
-Enable `System Settings > General > Sharing > Remote Login` and keep Tailscale
-SSH disabled. Then pair the host from Moshi:
-
-```sh
-moshi-hook host setup
-```
-
-To enable agent integration, copy the token from `Moshi > Settings > Hooks` and
-run:
+Rex looks for its CLI on the non-interactive SSH shell's `PATH`, at
+`~/.local/bin/rex`, or in the installed macOS Rex Server. The `PATH` inside
+a local Rex pane can differ from the SSH shell's. If remote access already
+works, no extra link is needed. If Rex cannot find the CLI over SSH,
+add a fallback link from a local Rex pane:
 
 ```zsh
-read -rs "MOSHI_TOKEN?Moshi Hooks token: "; echo
-moshi-hook pair --token "$MOSHI_TOKEN"
-unset MOSHI_TOKEN
-moshi-hook install
-brew services start moshi-hook
-moshi-hook status
+rex_cli=$(whence -p rex)
+if [[ -f "$rex_cli" && -x "$rex_cli" ]]; then
+  mkdir -p "$HOME/.local/bin" &&
+    ln -s "$rex_cli" "$HOME/.local/bin/rex"
+fi
 ```
 
-`moshi-hook install` registers Codex lifecycle hooks in
-`~/.codex/hooks.json`. In Codex—including when launched through Herdr—run
-`/hooks`, verify that the Moshi hooks execute
-`/opt/homebrew/bin/moshi-hook codex-hook`, and trust them. Until trusted, Codex
-skips the hooks, so Moshi agent status and hook-driven notifications will not
-update.
+`script/doctor` checks these locations locally without opening an SSH
+connection.
 
-Background Codex usage collection is enabled in the tracked Moshi
-configuration. Verify the setting and send a test snapshot to Moshi with:
+### iOS
 
-```sh
-moshi-hook set usage-collection
-moshi-hook usage --sync
-```
+Install [Rex on iPhone](https://apps.apple.com/us/app/rex-by-superlogical/id6813649254)
+from the App Store and connect both devices to the same tailnet.
 
-After changing this setting, restart the daemon with
-`brew services restart moshi-hook`.
+Create a key under
+[`Settings > Remote Hosts > SSH Key`](https://www.superlogical.com/rex/docs/reference/ios-settings#remote-hosts).
+Add only its public key to the Mac's `~/.ssh/authorized_keys` (mode `600`).
+
+Add `ssh://<mac-user>@<mac-tailnet-hostname>` as a remote host and verify the
+Mac's SSH host key on first connection. Keys and the machine's tailnet
+hostname stay outside the repository. Leave `Forwards` empty unless you
+need to reach a separate service on the Mac.
 
 ## Notes
 
@@ -216,41 +192,24 @@ After changing this setting, restart the daemon with
 environment and a unique `PATH`; `.zshrc` provides completion, history,
 [mise](https://github.com/jdx/mise), and a prompt with Git and exit status.
 - Git uses the shared macOS ignore file, `master` as the initial branch, and
-TextMate's `mate -w` command as its editor.
-- `.editorconfig` defines shared editor behavior while `.gitattributes`
-normalizes text to LF. `.gitignore` is exempt because its macOS filename
-patterns contain intentional carriage returns.
+the shell's default editor (`nano`, set in `.zprofile`).
+- `.editorconfig` defines the repository's editing conventions, while
+`.gitattributes` tells Git to normalize text to LF. `.gitignore` is exempt
+because its macOS filename patterns contain intentional carriage returns.
 - [ChatGPT](https://formulae.brew.sh/cask/chatgpt) is installed through
 [Homebrew](https://brew.sh/) for Chrome extension support. Its Codex features
 share state under `~/.codex` with the `codex` cask.
-- [Ghostty](https://github.com/ghostty-org/ghostty) reads its tracked
-configuration from `~/.config/ghostty/config.ghostty` and uses the bundled
-[Vercel theme](https://github.com/mbadolato/iTerm2-Color-Schemes#vercel). Its
-terminal font is
-[Geist Mono Nerd Font](https://github.com/ryanoasis/nerd-fonts/tree/master/patched-fonts/GeistMono).
 - [Google Chrome](https://formulae.brew.sh/cask/google-chrome) is installed
 through [Homebrew](https://brew.sh/); profiles and browser data remain outside
-this repository.
-- [Herdr](https://github.com/herdrdev/herdr) reads its tracked configuration
-from `~/.config/herdr/config.toml`, groups agents by workspace, and skips
-first-run onboarding.
-- [Moshi](https://getmoshi.app/) reads its tracked configuration from
-`~/.config/moshi/config.toml` and uses the Homebrew-installed `mosh` and
-`moshi-hook` formulae. Its appearance uses the
-[Vercel theme](https://getmoshi.app/themes/vercel) with an imported
-[Geist Mono Nerd Font](https://github.com/ryanoasis/nerd-fonts/tree/master/patched-fonts/GeistMono).
-These preferences, Remote Login, pairing state, and SSH keys remain outside
 this repository.
 - [Little Snitch](https://formulae.brew.sh/cask/little-snitch) is
 installed through [Homebrew](https://brew.sh); its rules, traffic history,
 license, and network-extension approval remain outside this repository.
+- [Rex](https://www.superlogical.com/rex) is the default terminal, installed
+through Homebrew as `rex-app`. We use its built-in defaults and keep app
+settings and session state outside this repository.
 - [Tailscale](https://formulae.brew.sh/cask/tailscale-app) is installed through
 [Homebrew](https://brew.sh/) using its standalone macOS app; authentication and
 tailnet configuration remain outside this repository.
-- [TextMate](https://github.com/textmate/textmate) reads `.tm_properties` and
-uses plain Geist Mono with the tracked
-[Dracula](https://github.com/dracula/textmate) theme. The
-[EditorConfig–TextMate Plugin](https://github.com/Mr0grog/editorconfig-textmate)
-applies `.editorconfig` over overlapping TextMate settings.
 - Credentials are managed via [1Password](https://1password.com/) and remain
 outside this repository.

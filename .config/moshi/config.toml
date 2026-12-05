@@ -1,4 +1,0 @@
-[gateway]
-always_on_discovery = false
-usage_collection = true
-scan_ports = [49233]

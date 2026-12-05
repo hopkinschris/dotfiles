@@ -6,7 +6,7 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
 fi
 
 # Default text editor
-export EDITOR="mate -w"
+export EDITOR=nano
 export VISUAL="$EDITOR"
 
 # Mise shims

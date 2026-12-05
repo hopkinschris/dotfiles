@@ -68,7 +68,7 @@ check_required_commands() {
   local command_status=0
   local -a commands
 
-  commands=(brew codex git gitleaks herdr jq mate mise mosh moshi-hook op ssh-keygen)
+  commands=(brew codex git gitleaks mise nano op ssh-keygen)
 
   for name in $commands; do
     if ! command -v "$name" >/dev/null 2>&1; then
@@ -143,13 +143,6 @@ check_homebrew_bundle() {
   fi
 }
 
-check_textmate_preference() {
-  [[ $(defaults read com.macromates.TextMate foldersOnTop 2>/dev/null) == 1 ]] || {
-    printf 'Expected TextMate foldersOnTop to be enabled.\n' >&2
-    return 1
-  }
-}
-
 check_tailscale_cli() {
   [[ -x /usr/local/bin/tailscale ]] || {
     printf 'Expected executable: /usr/local/bin/tailscale\n' >&2
@@ -188,17 +181,12 @@ check_remote_login_enabled() {
     return 1
   fi
 
-  if printf '%s\n' "$output" | grep -Eq \
-    '"com\.openssh\.sshd"[[:space:]]*=>[[:space:]]*enabled'; then
-    return 0
-  fi
-
-  if printf '%s\n' "$output" | grep -Eq \
-    '"com\.openssh\.sshd"[[:space:]]*=>[[:space:]]*disabled'; then
-    printf 'Expected macOS Remote Login to be enabled.\n' >&2
-  else
-    printf 'Unable to determine the macOS Remote Login state.\n' >&2
-  fi
+  case $(awk '$1 == "\"com.openssh.sshd\"" && $2 == "=>" { print $3 }' \
+    <<< "$output") in
+    enabled) return 0 ;;
+    disabled) printf 'Expected macOS Remote Login to be enabled.\n' >&2 ;;
+    *) printf 'Unable to determine the macOS Remote Login state.\n' >&2 ;;
+  esac
 
   return 1
 }
@@ -211,6 +199,7 @@ check_ssh_permissions() {
 
   files=(
     "$HOME/.ssh" 700
+    "$HOME/.ssh/authorized_keys" 600
     "$HOME/.ssh/config" 600
     "$HOME/.ssh/op_authentication.pub" 644
   )
@@ -234,6 +223,44 @@ check_ssh_permissions() {
   done
 
   return "$permission_status"
+}
+
+check_authorized_keys() {
+  local keys="$HOME/.ssh/authorized_keys"
+
+  if [[ ! -f "$keys" || -L "$keys" || ! -O "$keys" ]]; then
+    printf 'Expected a regular, user-owned file at %s.\n' "$keys" >&2
+    return 1
+  fi
+
+  # Read public-key lines, rather than loading the file as a potential private key.
+  ssh-keygen -lf - < "$keys" >/dev/null 2>&1 || {
+    printf 'Expected a readable SSH public key in %s.\n' "$keys" >&2
+    return 1
+  }
+}
+
+check_rex_ssh_cli() {
+  local rex_server="$HOME/Library/Application Support/com.superlogical.rex/RexServer"
+  local rex_cli="$HOME/.local/bin/rex"
+
+  [[ -f "$rex_cli" && -x "$rex_cli" ]] && return 0
+  rex_cli="$rex_server/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+  [[ -f "$rex_cli" && -x "$rex_cli" ]] && return 0
+
+  # Approximate sshd's non-interactive Zsh without inheriting the pane's PATH.
+  if (cd "$HOME" && /usr/bin/env -i HOME="$HOME" \
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/zsh -c '
+      rex_cli=$(whence -p rex) &&
+        [[ -f "$rex_cli" && -x "$rex_cli" ]]
+    ') >/dev/null 2>&1; then
+    return 0
+  fi
+
+  printf '%s\n' \
+    'Rex CLI not found on the SSH shell PATH, in ~/.local/bin, or in Rex Server.' \
+    'See Rex > SSH in README.md.' >&2
+  return 1
 }
 
 check_public_key() {
@@ -346,29 +373,6 @@ check_codex_authentication() {
   }
 }
 
-check_moshi_status() {
-  local output
-
-  if ! output=$(moshi-hook status --json 2>&1); then
-    printf '%s\n' "$output" >&2
-    return 1
-  fi
-
-  if ! jq -e '
-    .paired == true and
-    .secretStore == "keychain" and
-    any(.hooks[]; .target == "codex" and .status == "current")
-  ' <<< "$output" >/dev/null 2>&1; then
-    printf 'Expected Moshi paired with Keychain and Codex hooks current.\n' >&2
-    return 1
-  fi
-
-  if [[ "$(command -v herdr)" != '/opt/homebrew/bin/herdr' ]]; then
-    printf 'Expected Herdr at /opt/homebrew/bin/herdr.\n' >&2
-    return 1
-  fi
-}
-
 check_github_authentication() {
   local output
 
@@ -395,22 +399,29 @@ check_github_repository() {
 
 printf 'Auditing local setup...\n'
 
+printf '\nSystem\n'
+report_machine_names
 run_check 'Managed symlinks' check_symlinks
 run_check 'Required commands' check_required_commands
-report_machine_names
-run_check 'Local Git identity' check_git_identity
 run_check 'Homebrew bundle' check_homebrew_bundle
-run_check 'TextMate folders first' check_textmate_preference
+run_check 'SSH file permissions' check_ssh_permissions
+
+printf '\nRemote Access\n'
 run_check 'Tailscale command-line integration' check_tailscale_cli
 run_check 'Tailscale SSH disabled' check_tailscale_ssh_disabled
 run_check 'macOS Remote Login enabled' check_remote_login_enabled
-run_check 'SSH permissions' check_ssh_permissions
+run_check 'Inbound SSH authorized keys' check_authorized_keys
+run_check 'Rex CLI for SSH' check_rex_ssh_cli
+printf '  [VERIFY] %s %s\n' \
+  'System Settings > General > Sharing > Remote Login >' \
+  'Allow access for: Only these users (your Mac account)'
+
+printf '\nVersion Control\n'
+run_check 'Local Git identity' check_git_identity
 run_check '1Password authentication public key' check_public_key
 run_check 'Default SSH private keys absent' check_no_default_private_keys
 run_check '1Password SSH agent' check_1password_agent
 run_check 'GitHub SSH configuration' check_github_ssh_config
-run_check 'Codex Keychain authentication' check_codex_authentication
-run_check 'Moshi integration' check_moshi_status
 
 if (( network_checks )); then
   run_check 'GitHub SSH authentication' check_github_authentication
@@ -418,9 +429,10 @@ if (( network_checks )); then
 else
   printf '  [SKIP] GitHub network checks (use --network)\n'
 fi
-
 printf '  [VERIFY] 1Password.app > Settings > Developer > Watchtower > SSH keys\n'
-printf '  [VERIFY] 1Password.app > Settings > Developer > Advanced > Open SSH URLs with: Ghostty\n'
+
+printf '\nAgents\n'
+run_check 'Codex Keychain authentication' check_codex_authentication
 printf '  [VERIFY] ChatGPT.app > Settings > Computer use > Google Chrome: ON\n'
 
 if (( doctor_status != 0 )); then
