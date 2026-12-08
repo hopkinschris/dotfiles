@@ -202,7 +202,7 @@ share state under `~/.codex` with the `codex` cask.
 - [Google Chrome](https://formulae.brew.sh/cask/google-chrome) is installed
 through [Homebrew](https://brew.sh/); profiles and browser data remain outside
 this repository.
-- [Little Snitch](https://formulae.brew.sh/cask/little-snitch) is
+- [Little Snitch 6](https://formulae.brew.sh/cask/little-snitch@6) is
 installed through [Homebrew](https://brew.sh); its rules, traffic history,
 license, and network-extension approval remain outside this repository.
 - [Rex](https://www.superlogical.com/rex) is the default terminal, installed
