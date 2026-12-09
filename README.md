@@ -208,6 +208,11 @@ license, and network-extension approval remain outside this repository.
 - [Rex](https://www.superlogical.com/rex) is the default terminal, installed
 through Homebrew as `rex-app`. We use its built-in defaults and keep app
 settings and session state outside this repository.
+- [SuperDuper!](https://www.shirt-pocket.com/superduper4.php) is installed
+through Homebrew. Register it and grant Full Disk Access and Background
+Activity on each Mac, then configure and test backup jobs in the app. Backup
+destinations, schedules, licenses, and recovery keys stay outside this
+repository.
 - [Tailscale](https://formulae.brew.sh/cask/tailscale-app) is installed through
 [Homebrew](https://brew.sh/) using its standalone macOS app; authentication and
 tailnet configuration remain outside this repository.
