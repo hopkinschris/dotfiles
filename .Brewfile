@@ -4,7 +4,6 @@ brew "mise"
 
 cask "1password"
 cask "1password-cli"
-cask "chatgpt"
 cask "codex"
 cask "google-chrome"
 cask "little-snitch@6"

@@ -63,10 +63,6 @@ packages may still update required dependencies. See the
 
 After completion:
 
-- In ChatGPT, install
-[Chrome](https://learn.chatgpt.com/docs/chrome-extension) from `Plugins` and
-approve the requested access. Manage the connection and website permissions
-under `Computer use`.
 - In Tailscale, add its command-line integration from Settings. This installs
 `/usr/local/bin/tailscale`; no shell configuration is required. Keep Tailscale
 SSH disabled.
@@ -196,9 +192,6 @@ the shell's default editor (`nano`, set in `.zprofile`).
 - `.editorconfig` defines the repository's editing conventions, while
 `.gitattributes` tells Git to normalize text to LF. `.gitignore` is exempt
 because its macOS filename patterns contain intentional carriage returns.
-- [ChatGPT](https://formulae.brew.sh/cask/chatgpt) is installed through
-[Homebrew](https://brew.sh/) for Chrome extension support. Its Codex features
-share state under `~/.codex` with the `codex` cask.
 - [Google Chrome](https://formulae.brew.sh/cask/google-chrome) is installed
 through [Homebrew](https://brew.sh/); profiles and browser data remain outside
 this repository.

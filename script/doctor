@@ -433,7 +433,6 @@ printf '  [VERIFY] 1Password.app > Settings > Developer > Watchtower > SSH keys\
 
 printf '\nAgents\n'
 run_check 'Codex Keychain authentication' check_codex_authentication
-printf '  [VERIFY] ChatGPT.app > Settings > Computer use > Google Chrome: ON\n'
 
 if (( doctor_status != 0 )); then
   printf '\nLocal setup audit failed.\n' >&2
