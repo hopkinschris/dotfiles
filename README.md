@@ -88,7 +88,11 @@ Enable `Settings > Developer > Integrate with 1Password CLI`.
 
 ### SSH Agent
 
-Manage your SSH keys, sign Git commits, and authorize SSH connections.
+1Password manages two separate Ed25519 keys for Git. Both private keys stay
+in 1Password. The SSH agent authenticates GitHub connections, and
+`op-ssh-sign` signs Git commits.
+
+#### Authentication Key
 
 For GitHub SSH access, follow
 [1Password's SSH guide](https://www.1password.dev/ssh/get-started):
@@ -118,8 +122,7 @@ chmod 600 "$HOME/.ssh/config"
 chmod 644 "$HOME/.ssh/op_authentication.pub"
 ```
 
-The private key remains in 1Password; the local identity file is only the
-public-key selector described in
+The local identity file is only the public-key selector described in
 [1Password's advanced SSH configuration](https://www.1password.dev/ssh/agent/advanced).
 Verify the setup with:
 
@@ -134,6 +137,17 @@ Terminal under `Settings > Developer > Advanced > Open SSH URLs with`.
 
 After removing obsolete local private keys, enable
 `Settings > Developer > Watchtower > SSH keys`.
+
+#### Signing Key
+
+Use a separate Ed25519 key in 1Password and register its public key with
+GitHub as a signing key. Follow [1Password's signing guide](https://developer.1password.com/docs/ssh/git-commit-signing/)
+and put the Git settings in `~/.gitconfig.local`. Set `user.signingkey` to the
+inline public key, `commit.gpgsign` to `true`, `gpg.format` to `ssh`, and
+`gpg.ssh.program` to `/Applications/1Password.app/Contents/MacOS/op-ssh-sign`.
+
+`script/doctor` checks the global Git defaults, signer executable and distinct
+public keys. It doesn't sign anything or verify GitHub signing key registration.
 
 ## [Rex](https://www.superlogical.com/rex)
 

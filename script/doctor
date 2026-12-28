@@ -263,7 +263,7 @@ check_rex_ssh_cli() {
   return 1
 }
 
-check_public_key() {
+check_ssh_authentication_key() {
   local output
 
   if ! output=$(ssh-keygen -lf "$HOME/.ssh/op_authentication.pub" 2>&1); then
@@ -273,6 +273,34 @@ check_public_key() {
 
   [[ "$output" == *' (ED25519)' ]] || {
     printf 'Expected an Ed25519 authentication public key.\n' >&2
+    return 1
+  }
+}
+
+check_ssh_signing_key() {
+  local key signing_id auth_id signer='/Applications/1Password.app/Contents/MacOS/op-ssh-sign'
+
+  [[ $(git config --includes --global --bool --get commit.gpgsign) == true &&
+     $(git config --includes --global --get gpg.format) == ssh ]] || {
+    printf 'Expected Git to sign commits by default using SSH.\n' >&2
+    return 1
+  }
+  [[ $(git config --includes --global --get gpg.ssh.program) == "$signer" && -x "$signer" ]] || {
+    printf 'Expected Git to use the executable 1Password signer: %s\n' "$signer" >&2
+    return 1
+  }
+
+  key=$(git config --file "$HOME/.gitconfig.local" --get user.signingkey)
+  signing_id=$(ssh-keygen -lf - <<< "$key" 2>/dev/null)
+  [[ "$key" == 'ssh-ed25519 '* && "$key" != *$'\n'* &&
+     "$key" == "$(git config --includes --global --get user.signingkey)" &&
+     "$signing_id" == *' (ED25519)' ]] || {
+    printf 'Expected the Ed25519 public signing key from ~/.gitconfig.local.\n' >&2
+    return 1
+  }
+  auth_id=$(ssh-keygen -lf "$HOME/.ssh/op_authentication.pub") || return 1
+  [[ ${signing_id[(w)2]} != ${auth_id[(w)2]} ]] || {
+    printf 'Expected separate Git signing and SSH authentication keys.\n' >&2
     return 1
   }
 }
@@ -418,9 +446,10 @@ printf '  [VERIFY] %s %s\n' \
 
 printf '\nVersion Control\n'
 run_check 'Local Git identity' check_git_identity
-run_check '1Password authentication public key' check_public_key
-run_check 'Default SSH private keys absent' check_no_default_private_keys
 run_check '1Password SSH agent' check_1password_agent
+run_check '1Password SSH authentication key' check_ssh_authentication_key
+run_check '1Password SSH signing key' check_ssh_signing_key
+run_check 'Default SSH private keys absent' check_no_default_private_keys
 run_check 'GitHub SSH configuration' check_github_ssh_config
 
 if (( network_checks )); then
